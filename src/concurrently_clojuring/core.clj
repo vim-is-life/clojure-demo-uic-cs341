@@ -1,10 +1,8 @@
+;; taken from "Clojure for the Brave and True" p. 235
 (ns concurrently-clojuring.core
-  ;; taken from "Clojure for the Brave and True" p. 235
   (:gen-class)
   (:require [clojure.core.async
-             :as a
-             :refer [>! <! >!! <!! go chan buffer close! thread alts! alts!! timeout]]))
-
+             :refer [<! into put! go go-loop chan close!]]))
 (import java.lang.Thread)
 
 ;; Idea is that we can have a simulation of a grocery store or a restaurant or
@@ -31,15 +29,15 @@
 (defrecord Cashier [name customers-serviced])
 
 ;;; GLOBALS: these are constants that change settings for the program
-(def checkout-line (chan 10))
 (def customer-limit 10)
 (def item-limit 5)
 (def name-opts
   {:first-opts ["John" "Sally" "Sue" "Levell" "Don" "Mark" "Micheal" "Miguel" "Lalo"
-           "Leo" "Randle" "Giovanni" "Giuseppe" "Edoardo" "Vittorio" "Angel" "Dio"
-           "Eren" "Sasha" "Jean" "Jean-Paul" "Miriam" "Walter"]
+                "Leo" "Randle" "Giovanni" "Giuseppe" "Edoardo" "Vittorio" "Angel" "Dio"
+                "Eren" "Sasha" "Jean" "Jean-Paul" "Miriam" "Walter" "Nacho" "Ignacio"
+                "Hector" "Jimmy" "Chuck" "Tuco"]
    :last-opts ["Simons" "Hodges" "Theys" "Kerne" "Abiade" "Martinez" "Havelock"
-          "Salamanca" "Rodriguez" "Jones" "Smith" "Brown" "White"]})
+               "Salamanca" "Rodriguez" "Jones" "Smith" "Brown" "White" "Varga" "McGill"]})
 (def item-opts                  ;used chatgpt to generate this data to work with
   [                             ;; shelf / dry goods (fast)
    (->GroceryItem "JiffyMix" 0.99 500)
@@ -60,12 +58,16 @@
    (->GroceryItem "Water Pack (24ct)" 6.99 1600)
    (->GroceryItem "Water Pack (48ct)" 8.99 1800)])
 
-
-
-(defn run-cashier
-  "Function to spawn a cashier to process the line"
-  [cashier-name]
-  ())
+(defn random-name
+  "Return a random name to use for a cashier or a customer"
+  ([] (random-name false))
+  ([make-name-weird?]
+   (let [{:keys [:first-opts :last-opts]} name-opts
+         first-name (->> (count first-opts) rand-int (nth first-opts))
+         last-name (->> (count last-opts) rand-int (nth last-opts))] 
+     (if make-name-weird?
+       (str last-name " " first-name)
+       (str first-name " " last-name)))))
 
 (defn gen-customer
       "Return a collection of `customer-limit` randomly generated customers, where each
@@ -93,7 +95,8 @@
       (go (run-cashier (str "cashierino-"
                             (.formatted "%03d" (object-array [cashier-num])))))
       (recur (inc cashier-num))))
-  (let [customers (gen-customers)]))
+  ;; TODO finish rest of checkout function
+  )
 
 (defn -main
       "Will be entrypoint of program once we compile it, so this should be able to
