@@ -1,8 +1,10 @@
 ;; taken from "Clojure for the Brave and True" p. 235
 (ns concurrently-clojuring.core
   (:gen-class)
-  (:require [clojure.core.async
-             :refer [<! into put! go go-loop chan close!]]))
+  (:require
+   [clojure.core.async
+             :refer [<! <!! >! chan close! go go-loop into]]))
+
 (import java.lang.Thread)
 
 ;; Idea is that we can have a simulation of a grocery store or a restaurant or
@@ -110,14 +112,41 @@
   "Function to process the checkout line, etiher with one lonely cashier or with
    multiple cashiers working concurrently."
   [cashier-count]
-  ;; first fire off / setup our cashier(s) to wait for customers
-  (loop [cashier-num 0]
-    (when (< cashier-num cashier-count)
-      (go (run-cashier (str "cashierino-"
-                            (.formatted "%03d" (object-array [cashier-num])))))
-      (recur (inc cashier-num))))
-  ;; TODO finish rest of checkout function
-  )
+  ;; channel to concurrently handle customers; reminiscent of go
+  (when (>= cashier-count 1)
+    (let [checkout-line (chan 50)
+          customers (repeatedly customer-limit gen-customer)
+          ;; first fire off / setup our cashier(s) to wait for customers
+          create-cashier-partial (fn [] (create-cashier checkout-line)) 
+          cashiers (vec (repeatedly cashier-count create-cashier-partial))]
+      ;; now we feed our customers into the line so that the cashiers can get them out
+      ;; we tell everyone to get in line and lock doors outside because store is about to close
+      ;; (println customers)
+      ;; (println (type customers))
+      ;; (println cashiers)
+      ;; (println (type cashiers))
+      (go
+        (doseq [customer customers]
+          (>! checkout-line customer))
+        (close! checkout-line)) ;like closing a go channel
+      ;; here we will retrieve logs from log channel and print them, not
+      ;; necessarily waiting on when they come in because we used a buffered
+      ;; channel here
+      (let [results (reduce (fn [log-acc cashier-chan]
+                              (let [result-chan (into [] cashier-chan)
+                                    cashier-log (<!! result-chan)]
+                                (str cashier-log log-acc)))
+                            ""
+                            cashiers)]))))
+
+(def res (run-grocery-store 1))
+(def res (run-grocery-store 10))
+
+(defn usage
+      "Print to stdout the usage of the program"
+      []
+  (let [usage-str "Usage: [program-name] <number-of-cashiers>"]
+    (println usage-str)))
 
 (defn -main
       "Will be entrypoint of program once we compile it, so this should be able to
