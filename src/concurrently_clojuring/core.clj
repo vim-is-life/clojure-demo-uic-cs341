@@ -31,7 +31,7 @@
 (defrecord Cashier [name customers-serviced])
 
 ;;; GLOBALS: these are constants that change settings for the program
-(def customer-limit 10)
+(def customer-limit 30)
 (def item-limit 5)
 (def name-opts
   {:first-opts ["John" "Sally" "Sue" "Levell" "Don" "Mark" "Micheal" "Miguel" "Lalo"
@@ -98,17 +98,21 @@
                           (+ price-acc cost))
                         0.0 
                         cart)
-            log-fmt-str "%s just completed cust. #%d (name=%s), with item_ct=%d and total=%f\n"
+            log-fmt-str "%s just completed their cust. #%d (name=%s), with item_ct=%d and total=%f"
             fmt-args [(:name worker) (inc customers-served)
                       (:name customer) (count cart) total-cost]
             log-line (.formatted log-fmt-str (object-array fmt-args))]
+        (println log-line)
         (recur (->Cashier (:name worker) (inc customers-served))
-               (str log-line log)))
+               (str log-line "\n" log)))
       ;; once we are done/no more customers to pull from chan, return our log
-      log)))
- 
+      (do
+        ;; (println log)
+        log))))
 
-(defn checkout-customers
+
+(defn run-grocery-store
+  ;; NOTE: this will be the function (one of the functions?) that we will live demo
   "Function to process the checkout line, etiher with one lonely cashier or with
    multiple cashiers working concurrently."
   [cashier-count]
