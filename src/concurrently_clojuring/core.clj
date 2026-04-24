@@ -73,17 +73,38 @@
       "Return a collection of `customer-limit` randomly generated customers, where each
    customer will have between 1 and `item-limit` items in cart."
       []
-      (let [{:keys [:first-opts :last-opts]} name-opts
-            first-name (->> (count first-opts) rand-int (nth first-opts))
-            last-name (->> (count last-opts) rand-int (nth last-opts))
-            name (str first-name " " last-name)
-            cart (->> item-opts
-                       shuffle
+      (let [name (random-name)
+            cart (->> (shuffle item-opts)
                        seq
-                       (take (inc (rand-int item-limit))))]
+                       (take ((comp inc rand-int) item-limit)))]
         (->Customer name 0 cart)))
 
-(gen-customer)
+(defn create-cashier
+  "Spawn a single cashier that will run asynchronously using a go block.
+   `checkout-line` is the channel the cashier will pull from to serve the next
+   customer."
+  [checkout-line]
+  ;; fresh cashier that's been thru 0 customers
+  (go-loop [worker (->Cashier (random-name true) 0)
+            log ""]
+    (if-let [customer (<! checkout-line)]
+      (let [customers-served (:customers-serviced worker)
+            cart (:cart customer)
+            total-cost (reduce
+                        (fn [price-acc {:keys [:cost :process-time-ms]}]
+                          (Thread/sleep process-time-ms)
+                          (+ price-acc cost))
+                        0.0 
+                        cart)
+            log-fmt-str "%s just completed cust. #%d (name=%s), with item_ct=%d and total=%f\n"
+            fmt-args [(:name worker) (inc customers-served)
+                      (:name customer) (count cart) total-cost]
+            log-line (.formatted log-fmt-str (object-array fmt-args))]
+        (recur (->Cashier (:name worker) (inc customers-served))
+               (str log-line log)))
+      ;; once we are done/no more customers to pull from chan, return our log
+      log)))
+ 
 
 (defn checkout-customers
   "Function to process the checkout line, etiher with one lonely cashier or with
