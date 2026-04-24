@@ -153,5 +153,13 @@
    handle the command line args so that when we make a jar file, the end user can
    choose whether to run the simple version or concurrent version."
       [& args]
-      (println "running grocery store simulation")
-      ())
+      (let [num-cashiers (try
+                          (Integer/parseInt (first args))
+                          (catch NumberFormatException e
+                                 (println
+                                  (str "Error: seems you passed an invalid number to use for cashier-count:\n"
+                                       (.getMessage e)))
+                                 (usage)
+                                 (System/exit 1)))]
+        (println (str "running grocery store simulation with num-cashiers=" num-cashiers))
+        (run-grocery-store num-cashiers)))
