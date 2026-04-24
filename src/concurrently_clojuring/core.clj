@@ -1,0 +1,104 @@
+(ns concurrently-clojuring.core
+  ;; taken from "Clojure for the Brave and True" p. 235
+  (:gen-class)
+  (:require [clojure.core.async
+             :as a
+             :refer [>! <! >!! <!! go chan buffer close! thread alts! alts!! timeout]]))
+
+(import java.lang.Thread)
+
+;; Idea is that we can have a simulation of a grocery store or a restaurant or
+;; an airport line or something like that (just generally something where you
+;; have a pool of growing “stuff” that you need to do some “work” on; this is
+;; known as a producer consumer problem).
+;; - The cashiers will be the consumers, the customers will be the producers,
+;;   and the line for the registers will be what will hold the work. 
+;; - Cashiers will “consume” from the work queue by accepting a customer and
+;;   checking them out with their items. 
+;; - A customer will have a certain list of items, and each item will have a
+;;   variable processing time
+;; - We can have the types, the customers, the item list of each customer, and
+;;   the shared queue already pre-typed before our demo, and then the live
+;;   coding part can be to write the part to concurrently process the customer
+;;   line. We can also modify the parameters to show that the concurrent way
+;;   scales better. The way that we can illustrate that is to time the
+;;   single-threaded version of main and then the concurrent version of main as
+;;   well.
+
+;;; CUSTOM TYPES: defined via records, these are ways to bundle data together like a struct
+(defrecord GroceryItem [item-name cost process-time-ms])
+(defrecord Customer [name bill cart])
+(defrecord Cashier [name customers-serviced])
+
+;;; GLOBALS: these are constants that change settings for the program
+(def checkout-line (chan 10))
+(def customer-limit 10)
+(def item-limit 5)
+(def name-opts
+  {:first-opts ["John" "Sally" "Sue" "Levell" "Don" "Mark" "Micheal" "Miguel" "Lalo"
+           "Leo" "Randle" "Giovanni" "Giuseppe" "Edoardo" "Vittorio" "Angel" "Dio"
+           "Eren" "Sasha" "Jean" "Jean-Paul" "Miriam" "Walter"]
+   :last-opts ["Simons" "Hodges" "Theys" "Kerne" "Abiade" "Martinez" "Havelock"
+          "Salamanca" "Rodriguez" "Jones" "Smith" "Brown" "White"]})
+(def item-opts                  ;used chatgpt to generate this data to work with
+  [                             ;; shelf / dry goods (fast)
+   (->GroceryItem "JiffyMix" 0.99 500)
+   (->GroceryItem "Canned Beans" 1.49 400)
+   (->GroceryItem "Pasta" 1.29 450)
+
+   ;; cold items (moderate — barcode + bagging care)
+   (->GroceryItem "Milk (Gallon)" 3.89 800)
+   (->GroceryItem "Eggs (Dozen)" 2.99 900)
+   (->GroceryItem "Frozen Pizza" 5.49 850)
+
+   ;; fresh produce (slow — lookup + weighing)
+   (->GroceryItem "Bananas" 0.59 1200)
+   (->GroceryItem "Apples" 1.99 1300)
+   (->GroceryItem "Broccoli" 2.49 1400)
+
+   ;; bulky / awkward (slowest)
+   (->GroceryItem "Water Pack (24ct)" 6.99 1600)
+   (->GroceryItem "Water Pack (48ct)" 8.99 1800)])
+
+
+
+(defn run-cashier
+  "Function to spawn a cashier to process the line"
+  [cashier-name]
+  ())
+
+(defn gen-customer
+      "Return a collection of `customer-limit` randomly generated customers, where each
+   customer will have between 1 and `item-limit` items in cart."
+      []
+      (let [{:keys [:first-opts :last-opts]} name-opts
+            first-name (->> (count first-opts) rand-int (nth first-opts))
+            last-name (->> (count last-opts) rand-int (nth last-opts))
+            name (str first-name " " last-name)
+            cart (->> item-opts
+                       shuffle
+                       seq
+                       (take (inc (rand-int item-limit))))]
+        (->Customer name 0 cart)))
+
+(gen-customer)
+
+(defn checkout-customers
+  "Function to process the checkout line, etiher with one lonely cashier or with
+   multiple cashiers working concurrently."
+  [cashier-count]
+  ;; first fire off / setup our cashier(s) to wait for customers
+  (loop [cashier-num 0]
+    (when (< cashier-num cashier-count)
+      (go (run-cashier (str "cashierino-"
+                            (.formatted "%03d" (object-array [cashier-num])))))
+      (recur (inc cashier-num))))
+  (let [customers (gen-customers)]))
+
+(defn -main
+      "Will be entrypoint of program once we compile it, so this should be able to
+   handle the command line args so that when we make a jar file, the end user can
+   choose whether to run the simple version or concurrent version."
+      [& args]
+      (println "running grocery store simulation")
+      ())
