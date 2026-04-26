@@ -3,7 +3,8 @@
   (:gen-class)
   (:require
    [clojure.core.async
-             :refer [<! <!! >! chan close! go go-loop into]]))
+    :as a
+    :refer [<! <!! >! chan close! go go-loop]]))
 
 (import java.lang.Thread)
 
@@ -31,8 +32,8 @@
 (defrecord Cashier [name customers-serviced])
 
 ;;; GLOBALS: these are constants that change settings for the program
-(def customer-limit 30)
-(def item-limit 5)
+(def customer-limit 15)
+(def item-limit 4)
 (def name-opts
   {:first-opts ["John" "Sally" "Sue" "Levell" "Don" "Mark" "Micheal" "Miguel" "Lalo"
                 "Leo" "Randle" "Giovanni" "Giuseppe" "Edoardo" "Vittorio" "Angel" "Dio"
@@ -72,14 +73,14 @@
        (str first-name " " last-name)))))
 
 (defn gen-customer
-      "Return a collection of `customer-limit` randomly generated customers, where each
+  "Return a collection of `customer-limit` randomly generated customers, where each
    customer will have between 1 and `item-limit` items in cart."
-      []
-      (let [name (random-name)
-            cart (->> (shuffle item-opts)
-                       seq
-                       (take ((comp inc rand-int) item-limit)))]
-        (->Customer name 0 cart)))
+  []
+  (let [name (random-name)
+        cart (->> (shuffle item-opts)
+                  seq
+                  (take ((comp inc rand-int) item-limit)))]
+    (->Customer name 0 cart)))
 
 (defn create-cashier
   "Spawn a single cashier that will run asynchronously using a go block.
@@ -98,7 +99,7 @@
                           (+ price-acc cost))
                         0.0 
                         cart)
-            log-fmt-str "%s just completed their cust. #%d (name=%s), with item_ct=%d and total=%.2f"
+            log-fmt-str "%s just completed their cust. #%d (name=%s), with item_ct=%d and total=$%.2f"
             fmt-args [(:name worker) (inc customers-served)
                       (:name customer) (count cart) total-cost]
             log-line (.formatted log-fmt-str (object-array fmt-args))]
@@ -106,9 +107,7 @@
         (recur (->Cashier (:name worker) (inc customers-served))
                (str log-line "\n" log)))
       ;; once we are done/no more customers to pull from chan, return our log
-      (do
-        ;; (println log)
-        log))))
+      log)))
 
 
 (defn run-grocery-store
@@ -125,10 +124,6 @@
           cashiers (vec (repeatedly cashier-count create-cashier-partial))]
       ;; now we feed our customers into the line so that the cashiers can get them out
       ;; we tell everyone to get in line and lock doors outside because store is about to close
-      ;; (println customers)
-      ;; (println (type customers))
-      ;; (println cashiers)
-      ;; (println (type cashiers))
       (go
         (doseq [customer customers]
           (>! checkout-line customer))
@@ -137,36 +132,36 @@
       ;; necessarily waiting on when they come in because we used a buffered
       ;; channel here
       (let [results (reduce (fn [log-acc cashier-chan]
-                              (let [result-chan (into [] cashier-chan)
+                              (let [result-chan (a/into [] cashier-chan)
                                     cashier-log (<!! result-chan)]
                                 (str cashier-log log-acc)))
                             ""
                             cashiers)]
         results))))
 
-(time (run-grocery-store 1))
-(time (run-grocery-store 10))
-;; (def res (run-grocery-store 1))
-;; (def res (run-grocery-store 10))
+;; uncomment for demo
+;; (time (run-grocery-store 1))
+;; (time (run-grocery-store 10))
 
 (defn usage
-      "Print to stdout the usage of the program"
-      []
+  "Print to stdout the usage of the program"
+  []
   (let [usage-str "Usage: [program-name] <number-of-cashiers>"]
     (println usage-str)))
 
 (defn -main
-      "Will be entrypoint of program once we compile it, so this should be able to
+  "Will be entrypoint of program once we compile it, so this should be able to
    handle the command line args so that when we make a jar file, the end user can
    choose whether to run the simple version or concurrent version."
-      [& args]
-      (let [num-cashiers (try
-                          (Integer/parseInt (first args))
-                          (catch NumberFormatException e
-                                 (println
-                                  (str "Error: seems you passed an invalid number to use for cashier-count:\n"
-                                       (.getMessage e)))
-                                 (usage)
-                                 (System/exit 1)))]
-        (println (str "running grocery store simulation with num-cashiers=" num-cashiers))
-        (run-grocery-store num-cashiers)))
+  [& args]
+  (let [num-cashiers (try
+                       (Integer/parseInt (first args))
+                       (catch NumberFormatException e
+                         (println
+                          (str "Error: seems you passed an invalid number "
+                               "to use for cashier-count:\n"
+                               (.getMessage e)))
+                         (usage)
+                         (System/exit 1)))]
+    (println (str "running grocery store simulation with num-cashiers=" num-cashiers))
+    (time (run-grocery-store num-cashiers))))
