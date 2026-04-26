@@ -8,51 +8,38 @@
 
 (import java.lang.Thread)
 
-;; Idea is that we can have a simulation of a grocery store or a restaurant or
-;; an airport line or something like that (just generally something where you
-;; have a pool of growing “stuff” that you need to do some “work” on; this is
-;; known as a producer consumer problem).
-;; - The cashiers will be the consumers, the customers will be the producers,
-;;   and the line for the registers will be what will hold the work. 
-;; - Cashiers will “consume” from the work queue by accepting a customer and
-;;   checking them out with their items. 
-;; - A customer will have a certain list of items, and each item will have a
-;;   variable processing time
-;; - We can have the types, the customers, the item list of each customer, and
-;;   the shared queue already pre-typed before our demo, and then the live
-;;   coding part can be to write the part to concurrently process the customer
-;;   line. We can also modify the parameters to show that the concurrent way
-;;   scales better. The way that we can illustrate that is to time the
-;;   single-threaded version of main and then the concurrent version of main as
-;;   well.
-
 ;;; CUSTOM TYPES: defined via records, these are ways to bundle data together like a struct
 (defrecord GroceryItem [item-name cost process-time-ms])
 (defrecord Customer [name bill cart])
 (defrecord Cashier [name customers-serviced])
 
 ;;; GLOBALS: these are constants that change settings for the program
-(def customer-limit 15)
-(def item-limit 4)
+(def customer-limit 6)
+(def item-limit 3)
 (def name-opts
   {:first-opts ["John" "Sally" "Sue" "Levell" "Don" "Mark" "Micheal" "Miguel" "Lalo"
                 "Leo" "Randle" "Giovanni" "Giuseppe" "Edoardo" "Vittorio" "Angel" "Dio"
                 "Eren" "Sasha" "Jean" "Jean-Paul" "Miriam" "Walter" "Nacho" "Ignacio"
                 "Hector" "Jimmy" "Chuck" "Tuco"]
-   :last-opts ["Simons" "Hodges" "Theys" "Kerne" "Abiade" "Martinez" "Havelock"
-               "Salamanca" "Rodriguez" "Jones" "Smith" "Brown" "White" "Varga" "McGill"]})
+   :last-opts ["Simons" "Hodges" "Theys" "Kerne" "Martinez" "Havelock"
+               "Salamanca" "Rodriguez" "Jones" "Smith" "Brown" "White" "Varga"
+               "McGill" "Addams"]
+   :weird-opts ["Pontificus" "Mandalore" "Mand'alor" "Handsome Jack"
+                "Pack-a-Punch" "'This is not a name'" "Refrigerant"
+                "Blazkowicz" "Tyrannus" "Imperator" "Augustus" "Count"
+                "Anakin" "Skywalker" "Palpatine" "Corvo" "'The Boatman'"]})
 (def item-opts                  ;used chatgpt to generate this data to work with
   [                             ;; shelf / dry goods (fast)
    (->GroceryItem "JiffyMix" 0.99 500)
    (->GroceryItem "Canned Beans" 1.49 400)
    (->GroceryItem "Pasta" 1.29 450)
 
-   ;; cold items (moderate — barcode + bagging care)
+   ;; cold items (moderate: barcode + bagging care)
    (->GroceryItem "Milk (Gallon)" 3.89 800)
    (->GroceryItem "Eggs (Dozen)" 2.99 900)
    (->GroceryItem "Frozen Pizza" 5.49 850)
 
-   ;; fresh produce (slow — lookup + weighing)
+   ;; fresh produce (slow: lookup + weighing)
    (->GroceryItem "Bananas" 0.59 1200)
    (->GroceryItem "Apples" 1.99 1300)
    (->GroceryItem "Broccoli" 2.49 1400)
@@ -65,22 +52,25 @@
   "Return a random name to use for a cashier or a customer"
   ([] (random-name false))
   ([make-name-weird?]
-   (let [{:keys [:first-opts :last-opts]} name-opts
-         first-name (->> (count first-opts) rand-int (nth first-opts))
-         last-name (->> (count last-opts) rand-int (nth last-opts))] 
+   (let [{:keys [:first-opts :last-opts :weird-opts]} name-opts
+         name-picker (fn [name-opts] (->> (count name-opts) rand-int (nth name-opts)))
+         first-name (name-picker first-opts)
+         last-name (name-picker last-opts)
+         weird-name (name-picker weird-opts)]
      (if make-name-weird?
-       (str last-name " " first-name)
+       (str weird-name " " last-name)
        (str first-name " " last-name)))))
 
 (defn gen-customer
-  "Return a collection of `customer-limit` randomly generated customers, where each
+  "Return a collection of randomly generated customers, where each
    customer will have between 1 and `item-limit` items in cart."
-  []
-  (let [name (random-name)
-        cart (->> (shuffle item-opts)
-                  seq
-                  (take ((comp inc rand-int) item-limit)))]
-    (->Customer name 0 cart)))
+  ([] (gen-customer item-limit))
+  ([max-items]
+   (let [name (random-name)
+         cart (->> (shuffle item-opts)
+                   seq
+                   (take ((comp inc rand-int) max-items)))]
+     (->Customer name 0 cart))))
 
 (defn create-cashier
   "Spawn a single cashier that will run asynchronously using a go block.
@@ -88,47 +78,72 @@
    customer."
   [checkout-line]
   ;; fresh cashier that's been thru 0 customers
-  (
-   ;; TODO fill out for demo
-   ))
+  (go-loop [worker (->Cashier (random-name true) 0)
+            log ""]
+    (if-let [customer (<! checkout-line)]
+      (let [customers-served (:customers-serviced worker)
+            cart (:cart customer)
+            total-cost (reduce
+                        (fn [price-acc {:keys [:cost :process-time-ms]}]
+                          (Thread/sleep process-time-ms)
+                          (+ price-acc cost))
+                        0.0
+                        cart)
+            ;; for printing info to the screen
+            log-fmt-str (str "%s just completed their customer "
+                             "#%d (name=%s), with item_ct=%d and total=$%.2f")
+            fmt-args [(:name worker) (inc customers-served)
+                      (:name customer) (count cart) total-cost]
+            log-line (.formatted log-fmt-str (object-array fmt-args))]
+        (println log-line)
+        (recur (->Cashier (:name worker) (inc customers-served))
+               (str log-line "\n" log)))
+      ;; what happen when pulling customer from line gives nil?
+      log)))
 
 
 (defn run-grocery-store
   "Function to process the checkout line, etiher with one lonely cashier or with
-   multiple cashiers working concurrently."
-  [cashier-count]
-  ;; channel to concurrently handle customers; reminiscent of go
-  (when (>= cashier-count 1)
-    (let [checkout-line (chan 50)
-          customers (repeatedly customer-limit gen-customer)
-          ;; first fire off / setup our cashier(s) to wait for customers
-          create-cashier-partial (fn [] (create-cashier checkout-line)) 
-          cashiers (vec (repeatedly cashier-count create-cashier-partial))]
-      ;; now we feed our customers into the line so that the cashiers can get them out
-      ;; we tell everyone to get in line and lock doors outside because store is about to close
-      (
-       ;; TODO fill in for live coding
-       ) ;like closing a go channel
-      ;; here we will retrieve logs from log channel and print them, not
-      ;; necessarily waiting on when they come in because we used a buffered
-      ;; channel here
-      (let [results (reduce (fn [log-acc cashier-chan]
-                              (let [result-chan (a/into [] cashier-chan)
-                                    cashier-log (<!! result-chan)]
-                                (str cashier-log log-acc)))
-                            ""
-                            cashiers)]
-        results))))
+   multiple cashiers working concurrently. Version with 1 arg is meant to be used
+  interactively and it will inherit the global constants. Version that takes 3 args is
+  for main to call so it can override some configuration easily"
+  ([cashier-count] (run-grocery-store cashier-count item-limit customer-limit))
+  ([cashier-count item-limit customer-limit]
+   ;; channel to concurrently handle customers; reminiscent of go
+   (if (>= cashier-count 1)
+     (let [checkout-line (chan 50)
+           gen-customer-fn (fn [] (gen-customer item-limit))
+           customers (repeatedly customer-limit gen-customer-fn)
+           ;; first fire off / setup our cashier(s) to wait for customers
+           create-cashier-fn (fn [] (create-cashier checkout-line))
+           cashiers (vec (repeatedly cashier-count create-cashier-fn))]
+       ;; now we feed our customers into the line so that the cashiers can get
+       ;; them out we tell everyone to get in line and lock doors outside
+       ;; because store is about to close
+       (go
+         (doseq [customer customers]
+           (>! checkout-line customer))
+         (close! checkout-line))        ;like closing a go channel
+       ;; here we will retrieve logs from log channel and print them, not
+       ;; necessarily waiting on when they come in because we used a buffered
+       ;; channel here
+       (let [cashier-logs (reduce (fn [log-acc cashier-chan]
+                                    (let [result-chan (a/into [] cashier-chan)
+                                          [cashier-log] (<!! result-chan)]
+                                      (str cashier-log log-acc)))
+                                  ""
+                                  cashiers)]
+         cashier-logs))
+     (printf "invalid number of cashiers passed! num-cashiers=%d" cashier-count))))
 
 ;; uncomment for demo
 ;; (time (run-grocery-store 1))
-;; (time (run-grocery-store 10))
+;; (time (run-grocery-store 3))
 
 (defn usage
   "Print to stdout the usage of the program"
   []
-  (let [usage-str "Usage: [program-name] <number-of-cashiers>"]
-    (println usage-str)))
+  (println "Usage: [program-name] <number-of-cashiers>"))
 
 (defn -main
   "Will be entrypoint of program once we compile it, so this should be able to
@@ -139,10 +154,21 @@
                        (Integer/parseInt (first args))
                        (catch NumberFormatException e
                          (println
-                          (str "Error: seems you passed an invalid number "
-                               "to use for cashier-count:\n"
-                               (.getMessage e)))
+                          "Error: seems you passed an invalid number "
+                          "to use for cashier-count. Java tells us:\n\t"
+                          (.getMessage e))
                          (usage)
-                         (System/exit 1)))]
-    (println (str "running grocery store simulation with num-cashiers=" num-cashiers))
-    (time (run-grocery-store num-cashiers))))
+                         (System/exit 1)))
+        my-item-limit 5
+        my-max-customers 20]
+    (println "CS 341 Homework 6: CONCURRENTLY CLOJURING")
+    (println "By: Levell Kensey and Daunovan McCullough")
+    (println "-> running noninteractively, automatically setting max-customers=20\n"
+             "  and max-items-in-cart=5")
+    (println "-> running grocery store simulation with num-cashiers=" num-cashiers)
+    (time
+     (do
+       (run-grocery-store num-cashiers my-item-limit my-max-customers)
+       (println)))
+    (println "Now try running with more/less cashiers and see how that\n"
+             "affects total time!")))
