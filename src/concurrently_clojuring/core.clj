@@ -141,10 +141,11 @@
                                     cashier-log (<!! result-chan)]
                                 (str cashier-log log-acc)))
                             ""
-                            cashiers)]))))
+                            cashiers)]
+        results))))
 
-(def res (run-grocery-store 1))
-(def res (run-grocery-store 10))
+;; (def res (run-grocery-store 1))
+;; (def res (run-grocery-store 10))
 
 (defn usage
       "Print to stdout the usage of the program"
