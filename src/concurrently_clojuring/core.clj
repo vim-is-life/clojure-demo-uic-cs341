@@ -88,30 +88,12 @@
    customer."
   [checkout-line]
   ;; fresh cashier that's been thru 0 customers
-  (go-loop [worker (->Cashier (random-name true) 0)
-            log ""]
-    (if-let [customer (<! checkout-line)]
-      (let [customers-served (:customers-serviced worker)
-            cart (:cart customer)
-            total-cost (reduce
-                        (fn [price-acc {:keys [:cost :process-time-ms]}]
-                          (Thread/sleep process-time-ms)
-                          (+ price-acc cost))
-                        0.0 
-                        cart)
-            log-fmt-str "%s just completed their cust. #%d (name=%s), with item_ct=%d and total=$%.2f"
-            fmt-args [(:name worker) (inc customers-served)
-                      (:name customer) (count cart) total-cost]
-            log-line (.formatted log-fmt-str (object-array fmt-args))]
-        (println log-line)
-        (recur (->Cashier (:name worker) (inc customers-served))
-               (str log-line "\n" log)))
-      ;; once we are done/no more customers to pull from chan, return our log
-      log)))
+  (
+   ;; TODO fill out for demo
+   ))
 
 
 (defn run-grocery-store
-  ;; NOTE: this will be the function (one of the functions?) that we will live demo
   "Function to process the checkout line, etiher with one lonely cashier or with
    multiple cashiers working concurrently."
   [cashier-count]
@@ -124,10 +106,9 @@
           cashiers (vec (repeatedly cashier-count create-cashier-partial))]
       ;; now we feed our customers into the line so that the cashiers can get them out
       ;; we tell everyone to get in line and lock doors outside because store is about to close
-      (go
-        (doseq [customer customers]
-          (>! checkout-line customer))
-        (close! checkout-line)) ;like closing a go channel
+      (
+       ;; TODO fill in for live coding
+       ) ;like closing a go channel
       ;; here we will retrieve logs from log channel and print them, not
       ;; necessarily waiting on when they come in because we used a buffered
       ;; channel here
