@@ -98,7 +98,7 @@
                           (+ price-acc cost))
                         0.0 
                         cart)
-            log-fmt-str "%s just completed their cust. #%d (name=%s), with item_ct=%d and total=%f"
+            log-fmt-str "%s just completed their cust. #%d (name=%s), with item_ct=%d and total=%.2f"
             fmt-args [(:name worker) (inc customers-served)
                       (:name customer) (count cart) total-cost]
             log-line (.formatted log-fmt-str (object-array fmt-args))]
@@ -144,6 +144,8 @@
                             cashiers)]
         results))))
 
+(time (run-grocery-store 1))
+(time (run-grocery-store 10))
 ;; (def res (run-grocery-store 1))
 ;; (def res (run-grocery-store 10))
 
